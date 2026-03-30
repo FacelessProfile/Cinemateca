@@ -1,0 +1,53 @@
+# --- Бинарные файлы и артефакты сборки ---
+bin/
+build/
+out/
+target/
+*.exe
+*.out
+*.app
+*.so
+*.dll
+*.dylib
+*.a
+*.lib
+
+# --- CMake ---
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+Testing/
+Makefile
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps/
+
+# --- IDE и редакторы ---
+# Visual Studio
+.vs/
+*.user
+*.sln
+*.vcxproj
+*.filters
+
+# CLion / JetBrains
+.idea/
+cmake-build-*/
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+
+# --- Временные файлы и логи ---
+*.log
+*.tmp
+*.swp
+.DS_Store
+
+# --- Пакетные менеджеры (если используете) ---
+vcpkg_installed/
+conan.lock
