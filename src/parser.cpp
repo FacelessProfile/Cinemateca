@@ -6,30 +6,35 @@ MediaParser::MediaParser() : client("https://api.themoviedb.org") {
 
 Movie MediaParser::parseJsonToMovie(const nlohmann::json& j) {
     Movie m;
+    
+    // Лямбда для безопасного получения строк (обрабатывает null)
+    auto safeString = [](const nlohmann::json& json, const std::string& key, const std::string& def) {
+        return (json.contains(key) && json[key].is_string()) ? json[key].get<std::string>() : def;
+    };
+
     m.id = j.value("id", 0);
-    m.title = j.value("title", j.value("name", "Unknown")); 
-    // В файле parser.cpp внутри parseJsonToMovie:
+    
+    // Используем safeString для всех потенциально null-полей
+    m.title = safeString(j, "title", safeString(j, "name", "Unknown")); 
+    m.description = safeString(j, "overview", "No description available.");
 
-m.description = j.value("overview", "No description available.");
-
-std::string date = j.value("release_date", "");
-m.year = 0; // Значение по умолчанию
-if (date.length() >= 4) {
-    try {
-        m.year = std::stoi(date.substr(0, 4));
-    } catch (...) {
-        m.year = 0;
+    std::string date = safeString(j, "release_date", "");
+    m.year = 0;
+    if (date.length() >= 4) {
+        try {
+            m.year = std::stoi(date.substr(0, 4));
+        } catch (...) { m.year = 0; }
     }
-}
 
     m.rating = j.value("vote_average", 0.0);
     m.streamLink = "https://www.themoviedb.org/movie/" + std::to_string(m.id);
-    m.posterUrl = j.value("poster_path", "");
+    
+    m.posterUrl = safeString(j, "poster_path", "");
     if (!m.posterUrl.empty()) {
-    // Добавляем базовый URL TMDB для картинок (w300 - ширина 300px)
-        m.posterUrl = "/t/p/w300" + m.posterUrl; 
+        m.posterUrl = "https://image.tmdb.org/t/p/w300" + m.posterUrl; 
     }
-    // Получаем актеров через доп. запрос к /credits
+
+    // В блоке с актерами тоже нужно поправить:
     httplib::Client c("https://api.themoviedb.org"); 
     std::string creditsPath = "/3/movie/" + std::to_string(m.id) + "/credits?api_key=" + apiKey;
     auto res = c.Get(creditsPath.c_str());
@@ -40,8 +45,8 @@ if (date.length() >= 4) {
             for (auto& item : castJ["cast"]) {
                 m.cast.push_back({
                     item.value("id", 0),
-                    item.value("name", ""),
-                    item.value("character", "")
+                    safeString(item, "name", ""),      // Защита тут
+                    safeString(item, "character", "") // И тут
                 });
                 if (m.cast.size() >= 5) break; 
             }

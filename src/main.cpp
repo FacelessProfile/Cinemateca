@@ -1,4 +1,3 @@
-
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include "imgui.h"
@@ -7,7 +6,7 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
-#include "httplib.h" // Нужен для постеров
+#include "httplib.h"
 
 #include <vector>
 #include <string>
@@ -39,12 +38,10 @@ struct AppState {
     char binSearchVal[64] = "";
     std::vector<Movie*> searchResults;
 
-    // Состояние для многоуровневого поиска
     bool showManualForm = false;
     bool wasNotFoundAnywhere = false;
-    bool isDbSearchResult = false; // Флаг: результат из БД или из сети
+    bool isDbSearchResult = false;
 
-    // Поля для ручного ввода (кроме названия)
     char m_desc[500] = "";
     char m_year[10] = "";
     char m_rating[10] = "";
@@ -55,21 +52,19 @@ struct AppState {
     Movie* lastSelectedDb = nullptr;
     GLuint posterTexture = 0;
     int posterW = 0, posterH = 0;
+    bool sortAscending = true;
 };
 
-// --- ФУНКЦИЯ ЗАГРУЗКИ ПОСТЕРА ---
 GLuint LoadTextureFromWeb(const std::string& path, int& out_w, int& out_h) {
     if (path.empty()) return 0;
 
     std::string host;
     std::string endpoint;
 
-    // 🔥 1. TMDB (старое поведение)
     if (path[0] == '/') {
         host = "image.tmdb.org";
         endpoint = "/t/p/w500" + path;
     }
-    // 🔥 2. Полный URL (новое)
     else if (path.find("http") == 0) {
         size_t host_start = path.find("://") + 3;
         size_t path_start = path.find('/', host_start);
@@ -514,13 +509,21 @@ void RenderUI(AppState& state) {
         }
 
         if (ImGui::BeginTabItem(u8"База")) {
-            ImGui::BeginChild("SidePanel", ImVec2(350, 0), true);
+            ImGui::BeginChild("SidePanel", ImVec2(400, 0), true);
 
             const char* sortItems[] = { "ID", u8"Название", u8"Год", u8"Рейтинг" };
+            ImGui::PushItemWidth(250);
             if (ImGui::Combo(u8"Сортировка", &state.currentSort, sortItems, 4)) {
                 state.filmTree.BuildFromMovies(state.localDb, (TreeSortField)state.currentSort);
                 state.searchResults.clear();
             }
+            ImGui::SameLine();
+// Кнопка-стрелка, меняющая направление
+	const char* arrowLabel = state.sortAscending ? "##up" : "##down";
+	if (ImGui::ArrowButton(arrowLabel, state.sortAscending ? ImGuiDir_Up : ImGuiDir_Down)) {
+    		state.sortAscending = !state.sortAscending;
+	}
+	if (ImGui::IsItemHovered()) ImGui::SetTooltip(state.sortAscending ? u8"По возрастанию" : u8"По убыванию");
 
             ImGui::Separator();
             ImGui::InputText("##rk", state.descSearch, sizeof(state.descSearch));
@@ -566,7 +569,7 @@ void RenderUI(AppState& state) {
                     }
                 }
             } else {
-                auto items = state.filmTree.InOrderTraversal();
+                auto items = state.filmTree.InOrderTraversal(state.sortAscending);
                 for (auto* m : items) {
                     std::string label = "[" + std::to_string(m->id) + "] " + m->title + " (" + std::to_string(m->year) + ")";
                     if (ImGui::Selectable(label.c_str(), state.selected == m)) {
@@ -633,6 +636,28 @@ void RenderUI(AppState& state) {
                     }
                 }
 
+                // === НОВОЕ: ОТОБРАЖЕНИЕ АКТЕРОВ ===
+                ImGui::Separator();
+                ImGui::Text(u8"Актеры:");
+                if (state.selected->cast.empty()) {
+                    ImGui::TextDisabled(u8"не указаны");
+                } else {
+                    ImGui::BeginChild("ActorsList", ImVec2(0, 120), true);
+                    for (size_t i = 0; i < state.selected->cast.size(); ++i) {
+                        const auto& actor = state.selected->cast[i];
+                        ImGui::Text("%s", actor.name.c_str());
+                        if (!actor.character.empty()) {
+                            ImGui::SameLine();
+                            ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "— %s", actor.character.c_str());
+                        }
+                        if (i < state.selected->cast.size() - 1) {
+                            ImGui::Separator();
+                        }
+                    }
+                    ImGui::EndChild();
+                }
+                // ===================================
+
                 ImGui::Separator();
                 ImGui::Text(u8"Описание:");
                 RenderHighlightedDescription(state.selected->description, state.descSearch);
@@ -652,9 +677,22 @@ void RenderUI(AppState& state) {
 
     ImGui::End();
 }
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
+    std::cout << "\n\n";
+    std::cout << "########################################################\n";
+    std::cout << "#  ЗАПУСК ТЕСТИРОВАНИЯ АЛГОРИТМОВ                     #\n";
+    std::cout << "########################################################\n\n";
+    
+    BinarySearch::RunBenchmark();
+    FilmTree::RunBenchmark();
+    RabinKarp::RunBenchmark();
+    
+    std::cout << "########################################################\n";
+    std::cout << "#  ТЕСТИРОВАНИЕ ЗАВЕРШЕНО — ЗАПУСК GUI                #\n";
+    std::cout << "########################################################\n\n";
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) return -1;
 
