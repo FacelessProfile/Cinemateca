@@ -1,0 +1,15 @@
+services:
+  app:
+    build: .
+    container_name: cinemateca_app
+    environment:
+      - DISPLAY=${DISPLAY}
+      - SDL_VIDEODRIVER=x11
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      # Если есть внешние файлы данных, которые хочешь менять без пересборки:
+      - ./data:/runtime/data 
+    devices:
+      - /dev/dri:/dev/dri  # Прямой доступ к GPU малинки
+    privileged: true      # Нужно для доступа к драйверам на некоторых версиях ОС
+    network_mode: host    # Чтобы httplib мог легко ходить в сеть
